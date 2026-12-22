@@ -1,7 +1,0 @@
-streamlit
-numpy
-pillow
-opencv-python-headless
-scipy
-imageio
-imageio-ffmpeg

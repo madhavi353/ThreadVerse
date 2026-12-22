@@ -1,5 +1,6 @@
-
 import streamlit as st
+import hashlib
+
 from io import BytesIO
 
 from modules.image_processor import process_image
@@ -9,6 +10,11 @@ from modules.string_art import (
     render_string_art
 )
 
+from modules.handmade_art import (
+    generate_handmade_art,
+    render_handmade_art,
+    prepare_detailed_photo
+)
 
 st.set_page_config(
     page_title="ThreadVerse",
@@ -17,9 +23,7 @@ st.set_page_config(
 )
 
 
-# ---------------------------------
-# CUSTOM WEBSITE DESIGN
-# ---------------------------------
+# Website design
 
 st.markdown("""
 <style>
@@ -27,32 +31,32 @@ st.markdown("""
 .stApp {
     background: linear-gradient(
         135deg,
-        #070b16,
-        #101b32,
-        #171029
+        #080808,
+        #151515,
+        #202020
     );
-    color: white;
 }
 
 h1, h2, h3 {
-    color: #d8b4fe !important;
+    color: #ffffff !important;
 }
 
-.stButton > button {
+[data-testid="stSidebar"] {
+    background-color: #121212;
+}
+
+.stButton > button,
+.stDownloadButton > button {
     background: linear-gradient(
         90deg,
-        #7c3aed,
-        #db2777
+        #eeeeee,
+        #aaaaaa
     );
-    color: white;
+    color: #111111;
     border: none;
     border-radius: 12px;
     padding: 12px;
     font-weight: bold;
-}
-
-[data-testid="stSidebar"] {
-    background-color: #111827;
 }
 
 </style>
@@ -62,72 +66,144 @@ h1, h2, h3 {
 st.title("🧵 ThreadVerse")
 
 st.subheader(
-    "Turn Your Photographs Into Beautiful String Art"
+    "Turn Photographs Into Handmade Thread Art"
 )
 
 st.caption(
-    "Thousands of threads. One beautiful masterpiece."
+    "Every thread tells a story."
 )
 
 
-# ---------------------------------
-# SIDEBAR SETTINGS
-# ---------------------------------
+# Sidebar settings
 
 with st.sidebar:
 
     st.header("⚙️ Art Settings")
 
+    style = st.selectbox(
+        "Art Style",
+        [
+            "Handmade White Thread",
+            "Classic Black Thread"
+        ]
+    )
+
+    handmade = style == "Handmade White Thread"
+
     num_nails = st.slider(
-        "Number of nails",
-        60, 300, 180,
+        "Number of Border Nails",
+        60, 300,
+        120 if handmade else 180,
         step=20
     )
 
     num_threads = st.slider(
-        "Number of threads",
-        500, 5000, 2000,
+        "Number of Threads",
+        500,
+        30000,
+        18000 if handmade else 2000,
         step=500
     )
 
     thread_strength = st.slider(
-        "Thread strength",
+        "Thread Strength",
         5, 50, 20
     )
 
     opacity = st.slider(
-        "Thread opacity",
-        10, 100, 35
+        "Thread Opacity",
+        10, 100,
+        80 if handmade else 35
     )
+
+    if handmade:
+
+        detail = st.slider(
+            "Local Detail",
+            0, 100, 85
+        )
+
+        thickness = st.slider(
+            "Thread Thickness",
+            0.5, 2.5, 1.0,
+            step=0.1
+        )
+
+        interior_pins = st.checkbox(
+            "Show Interior Nails",
+            value=True
+        )
+
+        invert = st.checkbox(
+            "Invert Light and Shadow",
+            value=False
+        )
 
     output_size = st.selectbox(
-        "Image resolution",
-        [800, 1200, 1600, 2000],
-        index=1
+        "Image Resolution",
+        [800, 1200, 1600, 2000, 2400],
+        index=3
     )
 
 
-# ---------------------------------
-# IMAGE UPLOAD
-# ---------------------------------
+# Upload photograph
 
 uploaded_file = st.file_uploader(
-    "Upload your photograph",
+    "Upload Your Photograph",
     type=["jpg", "jpeg", "png", "webp"]
 )
 
 
 if uploaded_file is not None:
 
-    original, darkness = process_image(
-        uploaded_file
+    try:
+
+        if handmade:
+            original = prepare_detailed_photo(
+                uploaded_file,
+                size=640
+            )
+            darkness = None
+        else:
+            original, darkness = process_image(
+                uploaded_file
+            )
+
+    except Exception:
+
+        st.error(
+            "Unable to open image. Try another JPG or PNG."
+        )
+
+        st.stop()
+
+    settings = (
+        style,
+        num_nails,
+        num_threads,
+        thread_strength,
+        opacity,
+        output_size,
+        (
+            detail,
+            thickness,
+            interior_pins,
+            invert
+        ) if handmade else None
+    )
+
+    art_key = (
+        hashlib.sha256(
+            uploaded_file.getvalue()
+        ).hexdigest(),
+        settings
     )
 
     col1, col2 = st.columns(2)
 
     with col1:
 
-        st.subheader("Original Image")
+        st.subheader("Original Photograph")
 
         st.image(
             original,
@@ -135,47 +211,76 @@ if uploaded_file is not None:
         )
 
     if st.button(
-        "✨ Generate String Art",
+        "✨ Generate Thread Art",
         use_container_width=True
     ):
 
         progress = st.progress(0.0)
 
         with st.spinner(
-            "Creating your masterpiece..."
+            "Weaving your handmade masterpiece..."
         ):
 
-            nails, connections = generate_string_art(
-                darkness,
-                num_nails=num_nails,
-                num_threads=num_threads,
-                thread_strength=thread_strength,
-                progress_callback=progress.progress
-            )
+            if handmade:
 
-            artwork = render_string_art(
-                nails,
-                connections,
-                output_size=output_size,
-                opacity=opacity
-            )
+                nails, connections = generate_handmade_art(
+                    original,
+                    num_nails=num_nails,
+                    num_threads=num_threads,
+                    thread_strength=thread_strength,
+                    detail=detail,
+                    invert=invert,
+                    progress_callback=progress.progress
+                )
+
+                artwork = render_handmade_art(
+                    nails,
+                    connections,
+                    num_border_nails=num_nails,
+                    source_size=original.width,
+                    output_size=output_size,
+                    opacity=opacity,
+                    thickness=thickness,
+                    interior_pins=interior_pins
+                )
+
+            else:
+
+                nails, connections = generate_string_art(
+                    darkness,
+                    num_nails=num_nails,
+                    num_threads=num_threads,
+                    thread_strength=thread_strength,
+                    progress_callback=progress.progress
+                )
+
+                artwork = render_string_art(
+                    nails,
+                    connections,
+                    source_size=original.width,
+                    output_size=output_size,
+                    opacity=round(opacity * 2.55)
+                )
 
             st.session_state["artwork"] = artwork
+
             st.session_state["nails"] = nails
+
             st.session_state["connections"] = connections
+
+            st.session_state["art_key"] = art_key
 
         progress.empty()
 
-        st.success("Your string art is ready!")
+        st.success("Your thread art is ready!")
 
-
-    if "artwork" in st.session_state:
+    if st.session_state.get("art_key") == art_key:
 
         artwork = st.session_state["artwork"]
 
         with col2:
 
-            st.subheader("Generated String Art")
+            st.subheader("Generated Thread Art")
 
             st.image(
                 artwork,
@@ -187,12 +292,12 @@ if uploaded_file is not None:
         m1, m2, m3 = st.columns(3)
 
         m1.metric(
-            "Nails",
-            len(st.session_state["nails"])
+            "Border Nails",
+            num_nails
         )
 
         m2.metric(
-            "Threads",
+            "Threads Used",
             len(st.session_state["connections"])
         )
 
@@ -200,8 +305,6 @@ if uploaded_file is not None:
             "Resolution",
             f"{artwork.width} × {artwork.height}"
         )
-
-        # Download image
 
         buffer = BytesIO()
 
@@ -211,9 +314,9 @@ if uploaded_file is not None:
         )
 
         st.download_button(
-            "⬇ Download String Art",
+            "⬇ Download Thread Art",
             data=buffer.getvalue(),
-            file_name="threadverse_art.png",
+            file_name="threadverse_handmade_art.png",
             mime="image/png",
             use_container_width=True
         )
@@ -221,6 +324,5 @@ if uploaded_file is not None:
 else:
 
     st.info(
-        "Upload a photograph to begin your artwork."
+        "Upload a photograph to create your thread artwork."
     )
-
